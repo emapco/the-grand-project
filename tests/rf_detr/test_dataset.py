@@ -117,6 +117,27 @@ def test_truth_seeded_screenshots_join_only_when_asked(tmp_path: Path) -> None:
     ]
 
 
+def test_haiku_drafts_join_only_when_asked(tmp_path: Path) -> None:
+    """With --haiku-drafted the unreviewed screenshots with a Haiku first review are training data too; neither the
+    default nor --truth-seeded takes them."""
+    mark = {K.RF_DETR_HAIKU_MARK: True}
+    shots = [
+        _image(tmp_path, "a.png", "train"),
+        _image(tmp_path, "b.png", "train", reviewed=False, **mark),
+        _image(tmp_path, "c.png", "train", reviewed=False),
+        _image(tmp_path, "d.png", "validation", reviewed=False, **mark),
+    ]
+    for options in ({}, {"truth_seeded": True}):
+        records, _labels = load_annotator_manifest(_manifest(tmp_path, shots), **options)
+        assert [r.path.name for r in records] == ["a.png"]
+    records, _labels = load_annotator_manifest(_manifest(tmp_path, shots), haiku_drafted=True)
+    assert [(r.path.name, r.source_type) for r in records] == [
+        ("a.png", "annotator_reviewed"),
+        ("b.png", K.RF_DETR_HAIKU_SOURCE),
+        ("d.png", K.RF_DETR_HAIKU_SOURCE),
+    ]
+
+
 def test_records_by_split_needs_training_and_validation() -> None:
     def record(split: str) -> Record:
         return Record(0, Path("a.png"), "a", "annotator_reviewed", 1920, 1080, (), "0" * 64, split)

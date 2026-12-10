@@ -8,7 +8,8 @@ Only unreviewed **training** screenshots without a reviewer's box are pre-labell
 reviewed from a model's pre-labels would lean toward the model, and the model would then be scored on its own
 answers (user's rule: held-out screenshots keep the classical pre-labels). The screenshots the model trained on
 (``RF_DETR_TRAINED_ON`` in its folder) are left too: their pre-labels would only replay its training labels; so are
-the ones a hand truth seeded (a truth-seeded round trusts their boxes). A screenshot reviewed, edited, truth-seeded or
+the ones a hand truth seeded (a truth-seeded round trusts their boxes) and Haiku first reviews.
+A screenshot reviewed, edited, truth-seeded or
 pre-labelled by another pass while this one runs (the page open beside it) keeps what it has: each save checks that
 first, in the same write.
 
@@ -219,7 +220,8 @@ def checkpoint_state(model_dir: Path) -> tuple[str | None, frozenset[str] | None
 def eligible(items: Iterable[tuple[str, Mapping[str, Any]]], skip: set[str]) -> list[tuple[str, Mapping[str, Any]]]:
     """The screenshots model pre-labels may go to: detected, unreviewed, training split, no reviewer's box, not
     pre-labelled by a model yet, not seeded by a hand truth (``ANNOTATOR_TRUTH_MARK``: its boxes are the truth's, and
-    a truth-seeded training round takes them as such), and not among ``skip`` (the model's own training
+    a truth-seeded training round takes them as such), without a Haiku first review (user's rule),
+    and not among ``skip`` (the model's own training
     screenshots)."""
     out = []
     for key, item in items:
@@ -229,6 +231,8 @@ def eligible(items: Iterable[tuple[str, Mapping[str, Any]]], skip: set[str]) -> 
             continue
         if item.get(K.ANNOTATOR_TRUTH_MARK):
             continue  # a hand truth pre-labelled it, and a truth-seeded round trusts its boxes (train_rf_detr)
+        if item.get(K.HAIKU_REVIEW_FIELD):
+            continue  # a Haiku draft waits for its review as it is (user's rule)
         if any(a.get("source") == K.ANNOTATOR_MANUAL_SOURCE for a in item.get("annotations", [])):
             continue
         out.append((key, item))
@@ -285,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         # and stays a training screenshot (held-out ones never get model pre-labels: user's rule)
         guard = {
             "untouched": True,
-            "unmarked": (K.ANNOTATOR_TRUTH_MARK, K.ANNOTATOR_PRELABEL_FIELD),
+            "unmarked": (K.ANNOTATOR_TRUTH_MARK, K.ANNOTATOR_PRELABEL_FIELD, K.HAIKU_REVIEW_FIELD),
             "split": "train",
         }
         # --limit counts the screenshots saved, not the ones tried: one left (unreadable, edited meanwhile) is tried

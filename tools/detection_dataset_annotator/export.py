@@ -9,7 +9,8 @@ outside the dataset's vocabulary (a reviewer's own, or one the labels no longer 
 exported as classes of their own and reported (``ExportResult.unknown``). Every screenshot in the store, reviewed or
 not, gets its train / validation / test split at an export (``split_ledger.settle_splits``: the ledger's, else drawn
 by spatial blocks), which the store and the ledger keep: the splits are settled before the review, and an exported
-screenshot carries its split, and the biome truth that seeded it (``ANNOTATOR_TRUTH_MARK``) if one did.
+screenshot carries its split, and the biome truth that seeded it (``ANNOTATOR_TRUTH_MARK``) if one did; one with a
+Haiku first review says so (``HAIKU_REVIEW_FIELD``).
 
     python -m tools.detection_dataset_annotator.export [--output-dir D] [--unreviewed]
 """
@@ -169,6 +170,7 @@ def export_dataset(store: ReviewStore, output_dir: Path, *, reviewed_only: bool 
                 # the bytes exported (the ones its boxes were detected on): the trainer checks the file still is them
                 K.ANNOTATOR_DETECTED_SHA: settled.digests[key],
                 **({K.ANNOTATOR_TRUTH_MARK: item[K.ANNOTATOR_TRUTH_MARK]} if item.get(K.ANNOTATOR_TRUTH_MARK) else {}),
+                **({K.HAIKU_REVIEW_FIELD: True} if item.get(K.HAIKU_REVIEW_FIELD) else {}),
                 "annotations": objects,
             }
         )

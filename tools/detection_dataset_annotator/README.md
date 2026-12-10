@@ -292,6 +292,8 @@ make train_rf_detr                       # trains into runs/rf-detr-small (best/
   (only the eligible ones are: [above](#seeding-from-a-biome-truth)): their city
   areas and citadels are the truth's, every other box the classical detector's (which a reviewed round then
   corrects).
+  `RF_DETR_OPTIONS=--haiku-drafted` (same export) also takes the unreviewed Haiku first reviews, in every split:
+  scores on them measure agreement with Haiku, not with a person.
 - **Before it builds a dataset** it checks the manifest against the split ledger (`split_ledger.check_manifest`) and
   stops on any disagreement; the dataset's `metadata.json` records the manifest's and the ledger's SHA-256 and the
   screenshots per split and kind.
@@ -326,8 +328,41 @@ page's sidebar *Model pre-labels*) gives each classical box the class of the mod
 dotted `rf_detr_guess`); the classical boxes stay where they are. Only unreviewed **training** screenshots without a
 reviewer's box get them: a validation or test screenshot reviewed from a model's guesses would score the model on
 its own answers (user's rule), and the model's own training screenshots (`trained_on.txt`) and those a hand truth
-seeded are left too; a screenshot reviewed or edited while the pass runs keeps its review (the store's `prelabels`,
+seeded and Haiku first reviews are left too; a screenshot reviewed or edited while the pass runs keeps its review (the store's `prelabels`,
 what each screenshot was first shown, tell an untouched screenshot from an edited one).
+
+## Haiku first review
+
+Claude Haiku (as Claude Code subagents) can give unreviewed **training** screenshots a first review, the way a person
+does: keep, relabel or delete each pre-label and point out what the detectors missed. The result is a draft: the
+screenshot stays unreviewed until you confirm it here (user's rule), and validation and test screenshots may be
+packed too (`--split`; `--spread` samples evenly): a person reviews every draft before it counts. Haiku never places a box: it judges the detectors' boxes, and a missed object's point becomes its class's
+fixed-size box (the box rules).
+
+1. `make haiku_pack HAIKU_OPTIONS="--limit 50"` (`python -m tools.detection_dataset_annotator.haiku_pack`; `--model
+   runs/<run>/best` leaves that model's training screenshots out): one folder per screenshot under the pack folder
+   (default `detection-dataset/haiku/`) with numbered group crops, tiles (each box in its class colour with its class name, `?` on a guess) and
+   `task.json`. The store is not changed.
+   The classical map finder's hits where no box is are packed as `NEW` proposals for Haiku to accept or reject
+   (needs the classical models); `W` marks a node with water near it.
+2. In Claude Code, link the subagent once (`.claude` is not in git):
+   `mkdir -p .claude/agents && ln -s ../../tools/detection_dataset_annotator/haiku-annotator.md .claude/agents/`
+   (on Windows, copy the file). Then ask the session to run the `haiku-annotator` subagent on the folders, about five
+   per subagent and a few at a time. Each writes `verdicts.json` next to its `task.json`.
+3. `make haiku_apply HAIKU_OPTIONS=--dry-run` checks the replies, counts the changes and writes a `result.png`
+   beside each (`old>new` relabelled, `+` added, `X` deleted, `?` unsure); `make haiku_apply` writes
+   them (the store is backed up first, `review_state.before-haiku-*.sqlite3`). A broken reply is skipped whole; so is
+   a screenshot edited, reviewed or re-detected since it was packed. Relabelled and added boxes are `haiku`, or dotted
+   `haiku_guess` below `HAIKU_SURE`; deleted boxes are kept in the screenshot's `haiku_review` record.
+4. Review the screenshots here as usual. Note how many corrections each still needed: that says whether the pass
+   saves time and where `HAIKU_SURE` should sit.
+
+### Rechecking one rule
+
+A rule given after drafts were applied can be checked again without redoing the review: pack the screenshots' current
+boxes (`haiku_pack --keys K1,K2 --no-proposals --out detection-dataset/haiku-breach`), run a narrow subagent on them
+(`haiku-breach.md`, linked like `haiku-annotator.md`) and apply only what it may change
+(`haiku_apply detection-dataset/haiku-breach --only-relabel map_node --record haiku_breach`).
 
 ## Detection details
 

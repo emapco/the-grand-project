@@ -5,6 +5,7 @@ from __future__ import annotations
 from grand_project import paths
 from grand_project.detect.constants import (
     RF_DETR_GUESS_SOURCES,
+    RF_DETR_HAIKU_MARK,
     RF_DETR_MANIFEST_FORMAT,
     RF_DETR_SOURCE_CITY_GUESS,
     RF_DETR_SOURCE_CLASSICAL,
@@ -359,3 +360,127 @@ ANNOTATOR_PRELABEL_FIELD = "prelabel"
 
 ANNOTATOR_SQL_CHUNK = 500
 """Keys bound in one SQL query of the store (SQLite's limit is 999 in older builds)."""
+
+
+# ---- Haiku first review (haiku_pack, haiku_apply) -------------------------------------------------------------------
+
+HAIKU_PROMPT_VERSION = "haiku-review-8"
+"""Version of the review prompt and the reply schema (``haiku_schema``): written to each screenshot's record, so a
+review made with an older prompt is recognisable."""
+
+HAIKU_GROUP_REACH = 160.0
+"""Candidate boxes whose middles lie within this many original px of a group's members join that group (the crop
+then shows them together)."""
+
+HAIKU_GROUP_SIZE = 8
+"""Most candidate boxes one group crop shows, numbered 1..8 (more than that and the numbers are hard to read)."""
+
+HAIKU_GROUP_MARGIN = 60.0
+"""Original px of ground kept around a group's boxes: a map node's biome and city area show on the ground around it."""
+
+HAIKU_GROUP_SCALE = 2
+"""Integer enlargement of a group crop, so small icons and the numbers stay legible."""
+
+HAIKU_TILE_SIZE = 480
+"""Side, in original px, of the tiles a reviewer looks at to find objects no box covers."""
+
+HAIKU_TILE_STRIDE = 400
+"""Step between tiles, in original px: tiles overlap by ``HAIKU_TILE_SIZE - HAIKU_TILE_STRIDE`` (80 px), so an object
+on a tile edge is whole on the next one."""
+
+HAIKU_TASK_FILE = "task.json"
+"""The per-screenshot task a reviewer reads, in the screenshot's pack folder."""
+
+HAIKU_PACK_DIR = "haiku"
+"""Folder (under the annotator's output folder) the packed review tasks go to by default."""
+
+HAIKU_DRAW_FONT_SCALE = 0.6
+"""OpenCV font scale of the numbers drawn on the crops."""
+
+HAIKU_OTHER_COLOR = (0, 255, 255)
+"""BGR colour of a box whose label the registry has none for (a reviewer's own)."""
+
+HAIKU_TEXT_BACK = (20, 20, 20)
+"""BGR colour of the patch behind a box's class name, so every class colour reads on any ground."""
+
+HAIKU_DELETED_COLOR = (0, 0, 255)
+"""BGR colour of the cross over a deleted box in ``result.png``."""
+
+HAIKU_SHORT_NAMES = {
+    "map_node": "node",
+    "citadel_iron": "iron cit",
+    "citadel_stone": "stone cit",
+    "citadel_copper": "copper cit",
+    "breach_stronghold": "breach",
+    "reveal_button": "button",
+}
+"""Class names as drawn where dropping a prefix is not enough (``haiku_draw.short_name``)."""
+
+HAIKU_RESULT_SCALE = 2
+"""Integer enlargement of ``result.png``, the whole screenshot with a reply's outcome drawn: names stay legible."""
+
+HAIKU_RESULT_FILE = "result.png"
+"""The picture ``haiku_apply`` writes beside a reply, on a dry run too."""
+
+HAIKU_REPLY_FILE = "verdicts.json"
+"""The reply a reviewer writes next to ``task.json`` (``haiku_schema``)."""
+
+HAIKU_REVIEW_FIELD = RF_DETR_HAIKU_MARK
+"""The field (in a screenshot's ``extra``) recording a Haiku first review: prompt version, model, date, counts and the
+boxes it deleted (so a person can bring one back). Its presence also stops a second apply."""
+
+HAIKU_MODEL = "claude-haiku-5-5"
+"""The model the review subagent runs on (``haiku-annotator.md``), as recorded."""
+
+HAIKU_SURE = 0.7
+"""Confidence from which a relabelled or added box is ``haiku``; below it ``haiku_guess`` (drawn dotted). A starting
+value: set it from the first 50 reviews (how often each confidence was right)."""
+
+HAIKU_WATER_HUE = (78, 112)
+"""OpenCV hue range of water in the review's water hint: the ground classes' (``landmarks._ground_classes``)."""
+
+HAIKU_WATER_MIN_S = 85
+"""Least saturation of a water pixel (the ground classes': blue-grey rock shadow is less saturated)."""
+
+HAIKU_WATER_MIN_V = 30
+"""Least brightness of a water pixel in the hint: below the ground classes' 50, so shaded shore water counts (their
+forest rule takes it for forest below 95). With 50 here the hint found only 16-26% of the water nodes
+(``HAIKU_SHORE_WATER``'s calibration)."""
+
+HAIKU_SHORE_R = 60.0
+"""1080p px around a map node in which the water hint looks for water (a shore node's water may start just past its
+biome ring's 38 px). See ``HAIKU_SHORE_WATER``."""
+
+HAIKU_LARGE_FAMILIES = ("tower", "stronghold", "citadel")
+"""Families a missed point is not added for below ``HAIKU_SURE``: a large box is costly to get wrong and easy for a
+person to draw (a false tower, the user's first review)."""
+
+HAIKU_SNAP_REACH = 15.0
+"""1080p px around a missed map node's point in which it moves to the brightest map-base blob
+(``detect.maps.map_candidates``): a reviewer's point is rough. On the reviewed training nodes with 8 px of random error
+added, 58% were within 10 px before and 80% after (flattered: most reviewed boxes sit on such blobs)."""
+
+HAIKU_FIND_MIN = 0.15
+"""Map probability from which the classical map finder's hit with no box becomes a proposal for the review
+(``haiku_finder``). On the 5 reviewed training screenshots, whose pre-labels missed 46 nodes: 0.30 recovered 4 with 19
+extra candidates, 0.15 recovered 17 with 57 (about 11 a screenshot, about 30% real), 0.08 20 with 89, 0.03 23 with
+168."""
+
+HAIKU_FIND_ICON_REACH = 20.0
+"""1080p px around an icon's middle in which a map finder hit is the icon itself, not a map node (icons sit about 40 px
+above their node)."""
+
+HAIKU_FINDER_SOURCE = "map_finder"
+"""Source of a task candidate the map finder proposed (never a store box's: an accepted one is ``haiku``)."""
+
+HAIKU_SHORE_MIN_PIXELS = 500
+"""Least usable pixels (not fog, not HUD) the shore disc needs to give a share."""
+
+HAIKU_SHORE_WATER = 0.15
+"""Water share of the shore disc from which a node gets the water hint (``W``). Calibrated on the 373 map nodes of the
+5 reviewed training screenshots (19 of them water): recall 0.89, precision 0.34, 13% of nodes flagged; the classical
+biome guess named only 5% of the water nodes. A small sample: recalibrate with more reviews."""
+
+HAIKU_BREACH_FIELD = "haiku_breach"
+"""The field recording the Breach recheck (``haiku-breach.md``): drafts made before the user's rule that a map node
+on Breach ground is plain ``map_node`` had their node biomes checked again; only relabels to ``map_node`` applied."""

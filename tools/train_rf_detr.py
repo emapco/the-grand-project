@@ -3,7 +3,8 @@
 The data is the annotator's ``manifest.json``: its screenshots, each with the train / validation / test split the
 split ledger keeps (``tools/detection_dataset_annotator``). Reviewed screenshots are the training data; with
 ``--truth-seeded`` the unreviewed screenshots a hand-labelled biome truth seeded join them (a bootstrap round: their
-city areas and citadels are the truth's, every other box the classical detector's). Before a dataset is built, its
+city areas and citadels are the truth's, every other box the classical detector's); with ``--haiku-drafted`` so do the
+unreviewed Haiku first reviews. Before a dataset is built, its
 manifest is checked against the split ledger: a screenshot never changes split between rounds.
 
 Build the dataset only (``make prepare_rf_detr_data`` does this for the annotator's default export):
@@ -683,13 +684,18 @@ def _load_or_build_dataset(args: argparse.Namespace):
     manifest = json.loads(raw.decode("utf-8"))
     ledger_sha, ledger_rows = _check_ledger(manifest, args.annotator_manifest.parent)
     records, label_map = load_annotator_manifest(
-        args.annotator_manifest, max_images=args.max_images, truth_seeded=args.truth_seeded, data=manifest
+        args.annotator_manifest,
+        max_images=args.max_images,
+        truth_seeded=args.truth_seeded,
+        haiku_drafted=args.haiku_drafted,
+        data=manifest,
     )
     provenance = {
         "manifest": str(args.annotator_manifest),
         "manifest_sha256": hashlib.sha256(raw).hexdigest(),
         "ledger_sha256": ledger_sha,
         "truth_seeded": bool(args.truth_seeded),
+        "haiku_drafted": bool(args.haiku_drafted),
         "max_images": args.max_images,  # None: every screenshot (a smoke build's cap is no dataset to reuse)
     }
     # built beside the old one and swapped in only when complete: a failed build (no validation screenshot, a full
@@ -757,6 +763,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--truth-seeded",
         action="store_true",
         help="also train on the unreviewed screenshots a hand-labelled biome truth seeded (a bootstrap round)",
+    )
+    parser.add_argument(
+        "--haiku-drafted",
+        action="store_true",
+        help="also train on the unreviewed screenshots with a Haiku first review (no person has confirmed them)",
     )
     parser.add_argument(
         "--init-from", default=None, help="an earlier model to go on from: its folder or Hugging Face id (owner/name)"

@@ -54,6 +54,16 @@ def test_an_export_carries_the_truth_that_seeded_a_screenshot(tmp_path: Path, re
     assert {image["split"] for image in manifest["images"]} <= set(K.ANNOTATOR_SPLITS)
 
 
+def test_an_export_marks_the_screenshots_haiku_reviewed(tmp_path: Path, review_store: ReviewStore) -> None:
+    keys = _store(tmp_path, review_store)
+    review_store.save_review(keys["plain"], 1, extra={K.HAIKU_REVIEW_FIELD: {"model": K.HAIKU_MODEL}})
+    out = tmp_path / "out"
+    assert main(["--output-dir", str(out), "--unreviewed"]) == 0
+    manifest = json.loads((out / K.ANNOTATOR_MANIFEST_FILE).read_text(encoding="utf-8"))
+    marks = {Path(image["path"]).stem: image.get(K.HAIKU_REVIEW_FIELD) for image in manifest["images"]}
+    assert marks == {"reviewed": None, "seeded": None, "plain": True}
+
+
 def test_a_screenshot_changed_since_its_detection_is_left_out(
     tmp_path: Path, review_store: ReviewStore, capsys
 ) -> None:
