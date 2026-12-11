@@ -357,6 +357,17 @@ fixed-size box (the box rules).
 4. Review the screenshots here as usual. Note how many corrections each still needed: that says whether the pass
    saves time and where `HAIKU_SURE` should sit.
 
+### Another model, and doing a review again
+
+`haiku_pack --reviewer sonnet` packs tasks for Claude Sonnet at low effort (`HAIKU_REVIEWERS`): same pictures, same
+`haiku-annotator.md`, launched with `model: sonnet` and `effort: low` (ask the session for that; both override the
+file's `model: haiku`). Give it its own pack folder (`--out detection-dataset/sonnet`). The draft's record keeps the
+model and effort; the field, the box sources and `--haiku-drafted` stay named after Haiku.
+
+A screenshot with a draft is not packed again. `haiku_apply <its pack folder> --undo` (`--keys K1,K2` for some only)
+takes drafts back first: the boxes as they were packed, no review record, the store backed up
+(`review_state.before-haiku-undo-*.sqlite3`). A screenshot reviewed or edited since its draft is left alone.
+
 ### Rechecking one rule
 
 A rule given after drafts were applied can be checked again without redoing the review: pack the screenshots' current

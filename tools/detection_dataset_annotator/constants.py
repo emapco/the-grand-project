@@ -426,11 +426,19 @@ HAIKU_REPLY_FILE = "verdicts.json"
 """The reply a reviewer writes next to ``task.json`` (``haiku_schema``)."""
 
 HAIKU_REVIEW_FIELD = RF_DETR_HAIKU_MARK
-"""The field (in a screenshot's ``extra``) recording a Haiku first review: prompt version, model, date, counts and the
-boxes it deleted (so a person can bring one back). Its presence also stops a second apply."""
+"""The field (in a screenshot's ``extra``) recording a first review: prompt version, model (and effort), date,
+counts and the boxes it deleted (so a person can bring one back). Its presence also stops a second apply."""
 
-HAIKU_MODEL = "claude-haiku-5-5"
-"""The model the review subagent runs on (``haiku-annotator.md``), as recorded."""
+HAIKU_REVIEWERS: dict[str, dict[str, str]] = {
+    "haiku": {"model": "claude-haiku-5-5"},
+    "sonnet": {"model": "claude-sonnet-5-5", "effort": "low"},
+}
+"""The models the review subagent (``haiku-annotator.md``) can run on, by ``haiku_pack --reviewer`` name: the task
+records which (and the draft's record copies it); the subagent is launched with that model and effort (the Agent
+tool's ``model`` / ``effort``, which override the agent file's ``model: haiku``)."""
+
+HAIKU_REVIEWER = "haiku"
+"""The reviewer a pack is for when ``--reviewer`` isn't given."""
 
 HAIKU_SURE = 0.7
 """Confidence from which a relabelled or added box is ``haiku``; below it ``haiku_guess`` (drawn dotted). A starting

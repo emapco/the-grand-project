@@ -50,14 +50,17 @@ def select(
     spread: bool = False,
 ):
     """The screenshots to pack, in store order: unreviewed, detected, of ``split``, no reviewer's box, not seeded by a
-    hand truth, not among ``skip`` (paths: a model's own training screenshots, or ones packed already). With ``spread``
-    the ``limit`` are taken evenly through the list rather than from its start (neighbouring screenshots overlap)."""
+    hand truth, without a first-review draft (``haiku_apply --undo`` takes one back), not among ``skip`` (paths: a
+    model's own training screenshots, or ones packed already). With ``spread`` the ``limit`` are taken evenly through
+    the list rather than from its start (neighbouring screenshots overlap)."""
     skipped = set(skip)
     out = []
     for key, item in items:
         if not item.get("detected") or item.get("reviewed") or item.get("split") != split:
             continue
         if key in skipped or item.get("source") in skipped or item.get(K.ANNOTATOR_TRUTH_MARK):
+            continue
+        if item.get(K.HAIKU_REVIEW_FIELD):
             continue
         if any(a.get("source") == K.ANNOTATOR_MANUAL_SOURCE for a in item.get("annotations", [])):
             continue
@@ -190,11 +193,18 @@ def class_sheet() -> list[dict[str, str]]:
 
 
 def pack(
-    key: str, item: Mapping[str, Any], image: np.ndarray, digest: str, out_dir: Path, *, proposals: bool = True
+    key: str,
+    item: Mapping[str, Any],
+    image: np.ndarray,
+    digest: str,
+    out_dir: Path,
+    *,
+    proposals: bool = True,
+    reviewer: str = K.HAIKU_REVIEWER,
 ) -> dict[str, Any]:
     """Write one screenshot's task (groups, tiles, ``task.json``) under ``out_dir / key``, return the task. ``digest``
     is the SHA-256 of the bytes ``image`` was decoded from; without ``proposals`` the task holds the store's boxes
-    only (a recheck of boxes already reviewed)."""
+    only (a recheck of boxes already reviewed). ``reviewer`` names the model the task is for (``HAIKU_REVIEWERS``)."""
     cands = candidates(item)
     if proposals:
         cands += haiku_finder.proposals(image, cands)
@@ -216,6 +226,7 @@ def pack(
         tiles.append({"tile": number, "file": name, "origin": list(origin)})
     task = {
         "prompt_version": K.HAIKU_PROMPT_VERSION,
+        "reviewer": dict(K.HAIKU_REVIEWERS[reviewer]),
         "key": key,
         "path": str(item.get("path", "")),
         "split": str(item.get("split") or "train"),
@@ -250,6 +261,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--spread", action="store_true", help="take --limit evenly through the list, not its start")
     parser.add_argument("--keys", default=None, help="comma-separated screenshot keys: pack exactly these (a recheck)")
     parser.add_argument("--no-proposals", action="store_true", help="the store's boxes only, no map finder proposals")
+    parser.add_argument(
+        "--reviewer", default=K.HAIKU_REVIEWER, choices=tuple(K.HAIKU_REVIEWERS), help="the model the tasks are for"
+    )
     parser.add_argument("--dry-run", action="store_true", help="say what would be packed, write nothing")
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 0:
@@ -278,6 +292,9 @@ def main(argv: list[str] | None = None) -> int:
             missing = [k for k, item in chosen if item is None or item.get("reviewed")]
             if missing:
                 raise SystemExit(f"not in the store, or reviewed already: {', '.join(missing)}")
+            drafted = [k for k, item in chosen if item.get(K.HAIKU_REVIEW_FIELD) and not args.no_proposals]
+            if drafted:  # a second full review would start from the first one's draft
+                raise SystemExit(f"drafted already (haiku_apply --undo takes it back): {', '.join(drafted)}")
         else:
             chosen = select(store.items(), skip=skip, limit=args.limit, split=args.split, spread=args.spread)
         print(f"{len(chosen)} screenshots to pack into {out_dir}")
@@ -289,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
             if read is None:
                 print(f"skipped (unreadable): {item['path']}")
                 continue
-            task = pack(key, item, read[0], read[1], out_dir, proposals=not args.no_proposals)
+            task = pack(key, item, read[0], read[1], out_dir, proposals=not args.no_proposals, reviewer=args.reviewer)
             packed += 1
             print(
                 f"packed {key}: {len(task['candidates'])} boxes, {len(task['groups'])} groups, "

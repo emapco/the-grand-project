@@ -1,6 +1,7 @@
 """Haiku first review, step 3: apply the reviewers' replies (``verdicts.json``) to the annotator's store.
 
     python -m tools.detection_dataset_annotator.haiku_apply DIR [--dry-run] [--output-dir D]
+    python -m tools.detection_dataset_annotator.haiku_apply DIR --undo [--keys K1,K2] [--dry-run]
 
 ``DIR`` is ``haiku_pack``'s folder. Each screenshot's reply is checked (``haiku_schema.check``); a broken one is
 reported and skipped, never half applied. The result is a draft: the screenshot stays unreviewed until a person
@@ -17,6 +18,9 @@ A map finder proposal (``haiku_finder``) is added when kept or relabelled; delet
 A screenshot is saved only while it is still as packed: same detection revision, same boxes, unreviewed, still in the
 split it was packed from and not reviewed by Haiku before; else it is skipped (a person's edit since wins). The store
 is backed up once before the first write.
+
+``--undo`` takes drafts back (to review them again, with another model): a screenshot still the unreviewed draft gets
+its boxes as packed again and loses its review and recheck records.
 
 Beside each good reply ``result.png`` shows the screenshot as the reply would leave it (a dry run writes it too).
 """
@@ -176,7 +180,7 @@ def apply_reply(
         added += 1
     record = {
         "prompt_version": task["prompt_version"],
-        "model": K.HAIKU_MODEL,
+        **(task.get("reviewer") or K.HAIKU_REVIEWERS[K.HAIKU_REVIEWER]),  # model, effort
         "date": time.strftime("%Y-%m-%d %H:%M"),
         "kept": kept,
         "relabelled": relabelled,
@@ -190,12 +194,12 @@ def apply_reply(
     return out, record
 
 
-def _backup(store: Any, store_path: Path) -> Path:
+def _backup(store: Any, store_path: Path, name: str = "before-haiku") -> Path:
     """Back the store up under a new name beside it (a second backup within the same second gets a number)."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     for number in range(100):
         suffix = "" if number == 0 else f"-{number}"
-        target = store_path.with_name(f"review_state.before-haiku-{stamp}{suffix}.sqlite3")
+        target = store_path.with_name(f"review_state.{name}-{stamp}{suffix}.sqlite3")
         try:
             store.backup(target)
         except FileExistsError:
@@ -242,6 +246,81 @@ def only_relabels(task: Mapping[str, Any], verdicts: Sequence[Mapping[str, Any]]
     return out
 
 
+def still_the_draft(current: Sequence[Mapping[str, Any]], draft: Sequence[Mapping[str, Any]], rechecked: bool) -> bool:
+    """Whether a screenshot's boxes are still the ones the apply left (``draft``): same places and labels, nothing added
+    or removed. With ``rechecked`` (a Breach recheck ran since) a draft box may now be plain ``map_node``."""
+
+    def place(box: Mapping[str, Any]) -> tuple[float, ...]:
+        return tuple(round(float(v), 1) for v in box["bbox"] or ())
+
+    if len(current) != len(draft):
+        return False
+    for now, then in zip(sorted(current, key=place), sorted(draft, key=place), strict=True):
+        if place(now) != place(then) or now.get("source") == K.ANNOTATOR_MANUAL_SOURCE:
+            return False
+        if now["label"] != then["label"] and not (rechecked and now["label"] == "map_node"):
+            return False
+    return True
+
+
+def undo(pack: Path, store_path: Path, keys: Sequence[str] | None, *, dry_run: bool) -> int:
+    """Take the drafts of a pack folder's screenshots (``keys``: only these) back: the boxes as packed, and no review or
+    recheck record. Only while a screenshot is still the unreviewed draft (a person's edit since wins); the store is
+    backed up before the first write. Returns how many were (or would be) restored."""
+    from .store import ReviewStore
+
+    tasks = []
+    for task_file in sorted(pack.glob(f"*/{K.HAIKU_TASK_FILE}")):
+        if keys is None or task_file.parent.name in keys:
+            tasks.append((task_file, json.loads(task_file.read_text(encoding="utf-8"))))
+    for key in sorted(set(keys or ()) - {task["key"] for _, task in tasks}):
+        print(f"skipped (not in this pack folder) {key}")
+    restored = 0
+    backed_up = False
+    with ReviewStore.open(store_path, read_only=dry_run) as store:
+        for task_file, task in tasks:
+            key = task["key"]
+            item = store.item(key)
+            reply_file = task_file.with_name(K.HAIKU_REPLY_FILE)
+            if item is None or K.HAIKU_REVIEW_FIELD not in item or not reply_file.is_file():
+                print(f"skipped (no draft of this pack) {key}")
+                continue
+            verdicts, missed = haiku_schema.check(json.loads(reply_file.read_text(encoding="utf-8")), task)
+            # the screenshot only says where a missed node's box was snapped to
+            image = read_packed(task) if missed else None
+            if missed and image is None:
+                print(f"skipped (screenshot unreadable or changed) {key}")
+                continue
+            draft = apply_reply(task, verdicts, missed, None if image is None else base_blobs(image))[0]
+            rechecked = K.HAIKU_BREACH_FIELD in item
+            if item.get("reviewed") or not still_the_draft(item.get("annotations", []), draft, rechecked):
+                print(f"skipped (reviewed or edited since the draft) {key}")
+                continue
+            if dry_run:
+                print(f"would restore {key}")
+                restored += 1
+                continue
+            if not backed_up:
+                print(f"store backed up to {_backup(store, store_path, 'before-haiku-undo')}")
+                backed_up = True
+            if store.save_review(
+                key,
+                task["edit_version"],
+                annotations=task["boxes"],
+                extra={K.HAIKU_REVIEW_FIELD: None, K.HAIKU_BREACH_FIELD: None},
+                expect_boxes=item.get("annotations", []),
+                expect_reviewed=False,
+                marked={K.HAIKU_REVIEW_FIELD: item[K.HAIKU_REVIEW_FIELD]},
+                split=task.get("split", "train"),
+            ):
+                print(f"restored {key}")
+                restored += 1
+            else:
+                print(f"skipped (changed meanwhile) {key}")
+    print(f"{'would restore' if dry_run else 'restored'} {restored} of {len(tasks)} screenshots")
+    return restored
+
+
 def main(argv: list[str] | None = None) -> int:
     """Apply the replies under a pack folder to the annotator's store."""
     from .state import resolve_path
@@ -255,13 +334,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--record", default=K.HAIKU_REVIEW_FIELD, help="the screenshot field the run is recorded in (one apply each)"
     )
+    parser.add_argument("--undo", action="store_true", help="take the pack's drafts back (the boxes as packed)")
+    parser.add_argument("--keys", default=None, help="with --undo: only these comma-separated screenshot keys")
     args = parser.parse_args(argv)
+    if args.keys and not args.undo:
+        parser.error("--keys goes with --undo")
     if args.only_relabel and args.record == K.HAIKU_REVIEW_FIELD:
         parser.error("a recheck (--only-relabel) records under its own --record field")
     pack = resolve_path(args.pack)
     store_path = resolve_path(args.output_dir) / K.ANNOTATOR_STORE_FILE
     if not store_path.is_file():
         raise SystemExit(f"no annotator store at {store_path}")
+    if args.undo:
+        keys = [k.strip() for k in args.keys.split(",") if k.strip()] if args.keys else None
+        undo(pack, store_path, keys, dry_run=args.dry_run)
+        return 0
     with ReviewStore.open(store_path, read_only=True) as store:
         done = {key for key, item in store.items() if args.record in item}
     ready = []

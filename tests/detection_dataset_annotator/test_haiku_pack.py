@@ -36,6 +36,7 @@ def test_select_takes_only_unreviewed_training_screenshots_without_manual_or_tru
         ("manual", _item([_box("icon", 10, 10, source=K.ANNOTATOR_MANUAL_SOURCE)])),
         ("truth", _item([_box("icon", 10, 10)], **{K.ANNOTATOR_TRUTH_MARK: {"a": 1}})),
         ("trained", _item([_box("icon", 10, 10)])),
+        ("drafted", _item([_box("icon", 10, 10)], **{K.HAIKU_REVIEW_FIELD: {"model": "m"}})),
     ]
     chosen = [key for key, _ in haiku_pack.select(items, skip={"trained"})]
     assert chosen == ["ok"]
@@ -129,6 +130,9 @@ def test_pack_writes_groups_tiles_and_a_task_the_reply_is_checked_against(tmp_pa
     folder = tmp_path / "out" / "abc"
     assert json.loads((folder / K.HAIKU_TASK_FILE).read_text(encoding="utf-8")) == task
     assert task["edit_version"] == 2 and task["image_sha256"] == "f" * 64
+    assert task["reviewer"] == K.HAIKU_REVIEWERS["haiku"]
+    sonnet = haiku_pack.pack("def", item, image, "f" * 64, tmp_path / "out", reviewer="sonnet")
+    assert sonnet["reviewer"] == {"model": "claude-sonnet-5-5", "effort": "low"}
     for group in task["groups"]:
         assert (folder / group["file"]).is_file()
     for tile in task["tiles"]:

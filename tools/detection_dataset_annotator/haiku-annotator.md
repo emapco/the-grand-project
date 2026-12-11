@@ -1,6 +1,6 @@
 ---
 name: haiku-annotator
-description: First review of packed RF-DETR dataset screenshots (haiku_pack tasks) - keeps, relabels or deletes each numbered box and lists missed objects, writing verdicts.json. Give it the task folders to review.
+description: First review of packed RF-DETR dataset screenshots (haiku_pack tasks) - keeps, relabels or deletes each numbered box and lists missed objects, writing verdicts.json. Runs on Haiku unless the launch names another model (a task packed with --reviewer sonnet: model sonnet, effort low). Give it the task folders to review.
 model: haiku
 tools: Read, Write
 ---

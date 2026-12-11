@@ -56,7 +56,7 @@ def test_an_export_carries_the_truth_that_seeded_a_screenshot(tmp_path: Path, re
 
 def test_an_export_marks_the_screenshots_haiku_reviewed(tmp_path: Path, review_store: ReviewStore) -> None:
     keys = _store(tmp_path, review_store)
-    review_store.save_review(keys["plain"], 1, extra={K.HAIKU_REVIEW_FIELD: {"model": K.HAIKU_MODEL}})
+    review_store.save_review(keys["plain"], 1, extra={K.HAIKU_REVIEW_FIELD: {"model": "claude-haiku-5-5"}})
     out = tmp_path / "out"
     assert main(["--output-dir", str(out), "--unreviewed"]) == 0
     manifest = json.loads((out / K.ANNOTATOR_MANIFEST_FILE).read_text(encoding="utf-8"))

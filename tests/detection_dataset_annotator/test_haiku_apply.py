@@ -234,3 +234,49 @@ def test_a_recheck_applies_only_node_relabels_to_its_label_and_only_once(stored,
 def test_a_recheck_needs_its_own_record_field(tmp_path: Path):
     with pytest.raises(SystemExit):
         haiku_apply.main([str(tmp_path), "--only-relabel", "map_node"])
+
+
+def _applied(stored, tmp_path: Path) -> tuple:
+    """A store whose screenshot holds a draft (one box relabelled, one deleted), and the apply's arguments."""
+    store, key = stored
+    task = {**_task(store.item(key), key), "reviewer": K.HAIKU_REVIEWERS["sonnet"]}
+    verdicts = [
+        {"id": 1, "verdict": "relabel", "label": "map_node_water", "confidence": 0.9},
+        {"id": 2, "verdict": "delete", "confidence": 0.9},
+        {"id": 3, "verdict": "keep", "confidence": 0.9},
+    ]
+    _write(tmp_path / "pack", task, _reply(task, verdicts))
+    args = [str(tmp_path / "pack"), "--output-dir", str(store.path.parent)]
+    haiku_apply.main(args)
+    return store, key, task, args
+
+
+def test_the_record_names_the_model_the_task_was_packed_for(stored, tmp_path: Path):
+    store, key, _, _ = _applied(stored, tmp_path)
+    record = store.item(key)[K.HAIKU_REVIEW_FIELD]
+    assert record["model"] == "claude-sonnet-5-5" and record["effort"] == "low"
+
+
+def test_undo_puts_the_packed_boxes_back_and_drops_the_records(stored, tmp_path: Path):
+    store, key, task, args = _applied(stored, tmp_path)
+    store.save_review(key, task["edit_version"], extra={K.HAIKU_BREACH_FIELD: {"relabelled": 0}})
+    haiku_apply.main([*args, "--undo", "--dry-run"])
+    assert K.HAIKU_REVIEW_FIELD in store.item(key)
+    haiku_apply.main([*args, "--undo", "--keys", key])
+    item = store.item(key)
+    assert item["annotations"] == task["boxes"]
+    assert K.HAIKU_REVIEW_FIELD not in item and K.HAIKU_BREACH_FIELD not in item
+    assert list(store.path.parent.glob("review_state.before-haiku-undo-*.sqlite3"))
+
+
+@pytest.mark.parametrize("change", ["reviewed", "edited"])
+def test_undo_leaves_a_draft_a_person_touched(stored, tmp_path: Path, change: str):
+    store, key, task, args = _applied(stored, tmp_path)
+    boxes = store.item(key)["annotations"]
+    if change == "reviewed":
+        store.save_review(key, task["edit_version"], reviewed=True)
+    else:
+        store.save_review(key, task["edit_version"], annotations=boxes[:-1])
+    before = store.item(key)
+    haiku_apply.main([*args, "--undo"])
+    assert store.item(key) == before
