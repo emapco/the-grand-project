@@ -43,6 +43,9 @@ RF_DETR_MANIFEST_SHA = (
 RF_DETR_SPLITS = ("train", "validation", "test")  # a screenshot's split (the Hugging Face split names)
 RF_DETR_TRUTH_SEEDED_SOURCE = "annotator_truth_seeded"  # source_type of an unreviewed screenshot a biome truth
 # seeded, taken only with --truth-seeded (a bootstrap round)
+RF_DETR_HAIKU_MARK = "haiku_review"  # a store screenshot's and a manifest row's mark of a Haiku first review
+RF_DETR_HAIKU_SOURCE = "annotator_haiku_drafted"  # source_type of an unreviewed Haiku draft, taken only with
+# --haiku-drafted
 RF_DETR_SCORE_THRESHOLD = 0.35  # family score (the sum of a family's class scores) a detection needs; a starting
 # point, to be set from a trained checkpoint's validation precision / recall
 RF_DETR_MAP_BOX = 38.7  # px: square around a map node's centre: the 1080p map-base glow measured 48, which reviewers
@@ -325,8 +328,16 @@ RF_DETR_SOURCE_BIOME_GUESS = "biome_guess"  # a node whose biome the ground ring
 RF_DETR_SOURCE_CITY_AREA_GUESS = "city_area_guess"  # a node in a city's area (one screenshot may cut the area off)
 RF_DETR_SOURCE_MODEL = "rf_detr"  # a box an RF-DETR model's pre-labels agree on with the classical detector
 RF_DETR_SOURCE_MODEL_GUESS = "rf_detr_guess"  # a box only the model proposes, or a class it changed: check it first
+RF_DETR_SOURCE_HAIKU = "haiku"  # a box a Haiku first review relabelled or added, sure of it (tools haiku_apply)
+RF_DETR_SOURCE_HAIKU_GUESS = "haiku_guess"  # the same, unsure (below HAIKU_SURE): check it first
 RF_DETR_GUESS_SOURCES = frozenset(
-    {RF_DETR_SOURCE_CITY_GUESS, RF_DETR_SOURCE_BIOME_GUESS, RF_DETR_SOURCE_CITY_AREA_GUESS, RF_DETR_SOURCE_MODEL_GUESS}
+    {
+        RF_DETR_SOURCE_CITY_GUESS,
+        RF_DETR_SOURCE_BIOME_GUESS,
+        RF_DETR_SOURCE_CITY_AREA_GUESS,
+        RF_DETR_SOURCE_MODEL_GUESS,
+        RF_DETR_SOURCE_HAIKU_GUESS,
+    }
 )
 
 

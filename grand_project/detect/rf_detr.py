@@ -81,6 +81,7 @@ def load_annotator_manifest(
     max_images: int | None = None,
     *,
     truth_seeded: bool = False,
+    haiku_drafted: bool = False,
     data: dict[str, Any] | None = None,
 ) -> tuple[list[Record], dict[str, str]]:
     """Load the screenshots and boxes exported by ``tools.detection_dataset_annotator``.
@@ -88,12 +89,14 @@ def load_annotator_manifest(
     The manifest keeps source image paths and ``xywh`` boxes, so nothing is copied. It must give every screenshot its
     split. Only the screenshots it marks reviewed are loaded: an export with "reviewed screenshots only" off also
     holds unreviewed ones, whose boxes are the classical detector's guesses, never training data. With
-    ``truth_seeded`` the unreviewed screenshots a biome truth seeded (their ``truth``) are loaded too.
+    ``truth_seeded`` the unreviewed screenshots a biome truth seeded (their ``truth``) are loaded too, with
+    ``haiku_drafted`` those with a Haiku first review no person has confirmed (``RF_DETR_HAIKU_MARK``).
 
     Args:
         manifest_path: the annotator's ``manifest.json``.
         max_images: keep only this many screenshots (a smoke test), every split kept represented.
         truth_seeded: also the unreviewed screenshots a hand-labelled biome truth seeded (a bootstrap round).
+        haiku_drafted: also the unreviewed screenshots with a Haiku first review.
         data: the manifest as the caller already parsed it (one read: what it checked and hashed is what is loaded);
             relative screenshot paths still lie next to ``manifest_path``.
 
@@ -117,10 +120,16 @@ def load_annotator_manifest(
     admitted = []
     for item in data.get("images", []):
         seeded = truth_seeded and not item.get("reviewed") and bool(item.get("truth"))
-        if item.get("reviewed") or seeded:  # unreviewed classical boxes would teach the classical detector's mistakes
-            admitted.append((item, seeded))
+        drafted = haiku_drafted and not item.get("reviewed") and bool(item.get(K.RF_DETR_HAIKU_MARK))
+        # other unreviewed boxes are the classical detector's, which would teach its mistakes
+        if item.get("reviewed"):
+            admitted.append((item, str(item.get("source_type"))))
+        elif seeded:
+            admitted.append((item, K.RF_DETR_TRUTH_SEEDED_SOURCE))
+        elif drafted:
+            admitted.append((item, K.RF_DETR_HAIKU_SOURCE))
     # the classes the admitted screenshots use: a retired label only a left-out screenshot carries is no class
-    used = {str(raw.get("label", "")) for item, _seeded in admitted for raw in item.get("annotations", [])}
+    used = {str(raw.get("label", "")) for item, _kind in admitted for raw in item.get("annotations", [])}
     unknown = sorted(name for name in exported if not L.known(name) and name in used)
     if unknown:
         # checked before training: a model with these classes would be refused at inference (load_detector)
@@ -132,7 +141,7 @@ def load_annotator_manifest(
     label_names = [name for name in exported if L.known(name)]
     name_to_id = {name: index for index, name in enumerate(label_names)}
     records: list[Record] = []
-    for item, seeded in admitted:
+    for item, source_type in admitted:
         image_path = Path(str(item.get("path", "")))
         if not image_path.is_absolute():
             image_path = manifest_path.parent / image_path
@@ -152,7 +161,7 @@ def load_annotator_manifest(
                 image_id=int(item.get("image_id", len(records))),
                 path=image_path,
                 source=str(item.get("source", image_path.name)),
-                source_type=K.RF_DETR_TRUTH_SEEDED_SOURCE if seeded else str(item["source_type"]),
+                source_type=source_type,
                 width=int(item["width"]),
                 height=int(item["height"]),
                 annotations=annotations,
@@ -270,7 +279,8 @@ def build_dataset(
     """Create and save a ``DatasetDict`` (train, validation, test, as the records' splits say).
 
     The folder holds the screenshots' bytes (``_rows``; ``check_bytes`` sees each one's SHA-256 first),
-    ``labels.json`` and ``metadata.json``: the screenshots per split and kind (reviewed, truth-seeded), the tile, and
+    ``labels.json`` and ``metadata.json``: the screenshots per split and kind (reviewed, truth-seeded, Haiku draft),
+    the tile, and
     ``provenance`` (the manifest's and the ledger's SHA-256: which data a model saw). The labels and metadata are
     written last, so a build cut off leaves no folder to reuse (``train_rf_detr`` builds beside the dataset in use and
     swaps the new one in).

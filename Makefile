@@ -1,5 +1,5 @@
 ########## PROJECT RECIPES ##########
-.PHONY: install install_training install_annotator annotate_dataset build_store export_dataset lint test test_all coverage evaluate_detector prepare_rf_detr_data train_rf_detr pr_precheck page page_test page_coverage e2e
+.PHONY: install install_training install_annotator annotate_dataset build_store export_dataset haiku_pack haiku_apply lint test test_all coverage evaluate_detector prepare_rf_detr_data train_rf_detr pr_precheck page page_test page_coverage e2e
 
 # GNU Make exposes OS=Windows_NT on Windows. On Unix-like systems, uname
 # distinguishes macOS (Darwin) from Linux; both use the same venv layout.
@@ -52,6 +52,15 @@ build_store:
 # the store as the RF-DETR dataset (the page's Export button); EXPORT_OPTIONS=--unreviewed for truth-seeded rounds
 export_dataset:
 	$(PYTHON) -m tools.detection_dataset_annotator.export $(EXPORT_OPTIONS)
+
+# Haiku first review (annotator README): pack unreviewed training screenshots, then apply the subagents' replies
+# HAIKU_OPTIONS=--limit 50; HAIKU_PACK=the pack folder (default: the annotator's output folder/haiku)
+HAIKU_PACK ?= tools/detection_dataset_annotator/detection-dataset/haiku
+haiku_pack:
+	$(PYTHON) -m tools.detection_dataset_annotator.haiku_pack --out $(HAIKU_PACK) $(HAIKU_OPTIONS)
+
+haiku_apply:
+	$(PYTHON) -m tools.detection_dataset_annotator.haiku_apply $(HAIKU_PACK) $(HAIKU_OPTIONS)
 
 prepare_rf_detr_data:
 	$(PYTHON) -m tools.train_rf_detr --annotator-manifest "$(RF_DETR_ANNOTATOR_MANIFEST)" --output-dir "$(RF_DETR_OUTPUT_DIR)" --dataset-dir "$(RF_DETR_DATASET_DIR)" --dataset-only --overwrite-dataset $(RF_DETR_OPTIONS)

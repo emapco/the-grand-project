@@ -81,7 +81,7 @@ def _item(split: str, *, reviewed: bool = False, source: str = "a.png", **fields
 def test_only_unreviewed_training_screenshots_get_model_pre_labels() -> None:
     """Held-out screenshots never do (a review leaning on the model would score the model on its own answers), nor
     reviewed ones, ones a reviewer drew in, ones pre-labelled already, ones a hand truth seeded (a truth-seeded round
-    trusts their boxes), or the model's own training screenshots."""
+    trusts their boxes), Haiku drafts, or the model's own training screenshots."""
     items = [
         ("train", _item("train")),
         ("validation", _item("validation")),
@@ -91,6 +91,7 @@ def test_only_unreviewed_training_screenshots_get_model_pre_labels() -> None:
         ("done", _item("train", **{K.ANNOTATOR_PRELABEL_FIELD: {"source": "rf_detr"}})),
         ("trained", _item("train", source="seen.png")),
         ("seeded", _item("train", **{K.ANNOTATOR_TRUTH_MARK: "atlas_test_data/fr-atlas/truth.json"})),
+        ("drafted", _item("train", **{K.HAIKU_REVIEW_FIELD: {"model": "claude-haiku-5-5"}})),
     ]
     assert [key for key, _item in eligible(items, {"seen.png"})] == ["train"]
 
